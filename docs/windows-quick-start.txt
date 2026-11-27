@@ -1,8 +1,8 @@
-Certificate Workbench 0.10.3 — Windows x64
+Certificate Workbench 0.10.4 — Windows x64
 
 КАК ЗАПУСТИТЬ
 
-1. Перенеси certificate-workbench-windows-x64-0.10.3.zip на рабочий ноутбук.
+1. Перенеси certificate-workbench-windows-x64-0.10.4.zip на рабочий ноутбук.
 2. Распакуй весь архив в отдельную локальную папку. Не запускай EXE внутри ZIP.
    Например: C:\Users\<имя>\Apps\Certificate Workbench
 3. Запусти Certificate Workbench.exe обычным пользователем. Права администратора

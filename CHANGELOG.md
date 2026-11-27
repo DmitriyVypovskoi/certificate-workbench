@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.4
+
+- Recognize the built-in Windows Administrators group as a workspace owner when that group is enabled for the current process. Key and container DACLs still grant access only to the current user and LocalSystem.
+- Added an NTFS test that exercises a workspace owned by the local Administrators group.
+
 ## 0.10.3
 
 - Updated Windows workspace file and directory handling for protected NTFS permissions. The volume and file ID are checked before any permissions change.

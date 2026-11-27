@@ -8,8 +8,8 @@ Open [Releases](../../releases) and expand **Assets** on the latest preview.
 
 | Platform | Asset | Requirements |
 | --- | --- | --- |
-| Windows x64 | `certificate-workbench-windows-x64-0.10.3.zip` | Windows 10 or 11, Microsoft Edge WebView2 Runtime |
-| macOS Apple Silicon | `certificate-workbench-macos-arm64-0.10.3.zip` | macOS 12 or later |
+| Windows x64 | `certificate-workbench-windows-x64-0.10.4.zip` | Windows 10 or 11, Microsoft Edge WebView2 Runtime |
+| macOS Apple Silicon | `certificate-workbench-macos-arm64-0.10.4.zip` | macOS 12 or later |
 
 Extract the entire ZIP. On Windows, keep the executable and helpers together. Run **Check installation.cmd** for offline diagnostics, then open **Certificate Workbench.exe**. On Mac, open **Certificate Workbench.app**. Assets include a SHA-256 checksum file. The Windows build is unsigned. The macOS build is ad hoc signed and has no Apple notarization. See the [Windows quick start](docs/windows-quick-start.txt) for more detail.
 

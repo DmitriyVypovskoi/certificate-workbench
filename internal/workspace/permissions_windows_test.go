@@ -8,11 +8,41 @@ import (
 )
 
 func TestWindowsPrivateWorkspaceACL(t *testing.T) {
+	t.Run("default workspace owner", func(t *testing.T) {
+		checkPrivateWorkspaceACL(t, nil)
+	})
+	t.Run("local Administrators owner", func(t *testing.T) {
+		admins, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		enabled, err := windows.Token(0).IsMember(admins)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !enabled {
+			t.Skip("test setup requires an enabled local Administrators group")
+		}
+		checkPrivateWorkspaceACL(t, admins)
+	})
+}
+
+func checkPrivateWorkspaceACL(t *testing.T, setupOwner *windows.SID) {
+	t.Helper()
 	store, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
+	if setupOwner != nil {
+		for _, area := range []string{"generated/keys", ".workbench/transactions"} {
+			err := windows.SetNamedSecurityInfo(filepath.Join(store.Path, area), windows.SE_FILE_OBJECT,
+				windows.OWNER_SECURITY_INFORMATION, setupOwner, nil, nil, nil)
+			if err != nil {
+				t.Fatalf("set temporary test directory owner: %v", err)
+			}
+		}
+	}
 	keys, err := store.Area("generated/keys")
 	if err != nil {
 		t.Fatal(err)

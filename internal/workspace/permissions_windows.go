@@ -94,8 +94,23 @@ func restrict(f *os.File, dir bool) error {
 	if e != nil {
 		return e
 	}
+	if owner == nil {
+		return errors.New("private workspace object has no owner")
+	}
 	if !owner.Equals(user.User.Sid) {
-		return errors.New("private workspace area must be owned by the current user")
+		// Windows can record its built-in Administrators group as the owner of
+		// objects created by an administrator. Require that group to be enabled
+		// for this process. This exception does not add the group to the DACL.
+		if !owner.IsWellKnown(windows.WinBuiltinAdministratorsSid) {
+			return errors.New("private workspace object is owned by a different account")
+		}
+		enabled, e := windows.Token(0).IsMember(owner)
+		if e != nil {
+			return fmt.Errorf("check Administrator membership for workspace owner: %w", e)
+		}
+		if !enabled {
+			return errors.New("private workspace object is owned by local Administrators, but this process has no enabled Administrators membership")
+		}
 	}
 	inherit := ""
 	if dir {

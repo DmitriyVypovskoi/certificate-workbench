@@ -1,4 +1,4 @@
-# Windows x64 build (0.10.3)
+# Windows x64 build (0.10.4)
 
 The distributed ZIP is a portable Windows 10/11 x64 build, cross-compiled on macOS. It contains the GUI, a statically linked OpenSSL helper, a separate offline diagnostic executable, instructions and licenses. Windows x86/ARM64 are not target artifacts. The local Go version is 1.26.11; frontend dependencies are locked in pnpm-lock.yaml. No Windows runtime execution has been claimed.
 
@@ -29,7 +29,7 @@ Output: build/windows/Certificate Workbench/. Keep all files together. ZIP this 
 - trust.ReadSystem reads logical ROOT, CA and Disallowed stores in CurrentUser and LocalMachine read-only. Missing optional CA/Disallowed stores count as empty; other errors prevent a complete trust verdict. Enumeration is bounded to 8192 certificates/32 MiB. No private-key API is called.
 - ROOT entries become conservative anchor candidates; CA entries remain path-building candidates; Disallowed overrides trust. EKU/root-program constraint metadata produces Unsupported. Imported copies cannot erase these decisions.
 - An exact path that passes OpenSSL and terminates at a system anchor also passes Windows offline chain/base or SSL policy. URL retrieval is cache-only, AIA/root auto-update disabled. A different native path returns Unknown instead of silently changing the user's selection. Native system state can change after the snapshot and is checked again at validation. Custom additions remain explicitly simulated trust.
-- NTFS key/container areas retain protected DACLs for the current user and SYSTEM. When a handle with permission to change the DACL is opened, its volume and file ID must match the already-open workspace object before the DACL is changed. The diagnostic checks the resulting file DACL. An error prevents private writes.
+- NTFS key/container areas retain protected DACLs for the current user and SYSTEM. The local Administrators group is accepted as the owner only when it is enabled in the caller's token. When a handle with permission to change the DACL is opened, its volume and file ID must match the already-open workspace object before the DACL is changed. The diagnostic checks the resulting file DACL. An error prevents private writes.
 
 ## Validation
 
