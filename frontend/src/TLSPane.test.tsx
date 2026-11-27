@@ -1,0 +1,30 @@
+import {beforeEach,expect,test,vi} from 'vitest';
+import {render,screen,waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import TLSPane,{tlsDefaults} from './TLSPane';
+import type {Backend,State,TLSInput,TLSPreview,TLSResult,Certificate} from './api';
+const certificate={id:'leaf',commonName:'other.test',issuer:'Test issuer',validity:'Expired',sha256:'ABC'} as Certificate;
+const state:State={workspace:'/workspace',sources:[],warnings:[]};
+const preview=(input:TLSInput):TLSPreview=>({id:'plan',input:{...input,ipOverride:input.enableIPOverride?input.ipOverride:'',verifyName:input.verifyName||input.host},address:(input.enableIPOverride?input.ipOverride:input.host)+':'+input.port,sni:input.sniMode==='off'?'':input.sniMode==='custom'?input.serverName:input.host});
+const captured:TLSResult={view:{id:'capture',plan:preview({...tlsDefaults,host:'service.test',serverName:'other.test',sniMode:'custom'}),capturedAt:'2026-09-08T12:00:00Z',status:'completed',handshakeComplete:true,route:'Direct',peer:'192.0.2.1:443',proxyPeer:'',tlsVersion:'TLSv1.3',cipher:'TLS_AES_256_GCM_SHA384',alpn:'h2',engine:'OpenSSL',diagnostic:'',certificates:[certificate],sourceID:'server',stapleBytes:5,stapleHash:'hash',nameStatus:'mismatch',nameDetail:'Name mismatch',saved:false,loaded:false},state:{...state,sources:[{id:'server',name:'tls.pem',format:'PEM',saved:false,certificates:[certificate]}]}};
+let api:Backend;
+beforeEach(()=>{api={PreviewTLS:vi.fn().mockImplementation(input=>Promise.resolve(preview(input))),NetworkPreferences:vi.fn().mockResolvedValue({ask:true,running:false}),ListTLS:vi.fn().mockResolvedValue([]),FetchTLS:vi.fn().mockResolvedValue(captured),OpenTLSCertificates:vi.fn().mockResolvedValue(captured),CancelNetwork:vi.fn().mockResolvedValue(undefined),SaveTLS:vi.fn().mockResolvedValue('rename'),SetNetworkConfirmations:vi.fn().mockResolvedValue({ask:true,running:false})} as unknown as Backend;window.go={main:{App:api}}});
+async function fetch(user:ReturnType<typeof userEvent.setup>){await user.type(screen.getByLabelText('Host'),'service.test');await waitFor(()=>expect(screen.getByRole('button',{name:'Fetch certificates'}).hasAttribute('disabled')).toBe(false));await user.click(screen.getByRole('button',{name:'Fetch certificates'}));await screen.findByText('Server certificates')}
+test('preview stays local and host, IP, SNI and verification name stay independent',async()=>{
+ const user=userEvent.setup();render(<TLSPane state={state} hidden={false} onState={vi.fn()} onNavigate={vi.fn()}/>);
+ await user.type(screen.getByLabelText('Host'),'service.test');await user.click(screen.getByLabelText('Connect to specific IP'));await user.type(screen.getByLabelText('Connection IP'),'192.0.2.5');await user.selectOptions(screen.getByLabelText('Server name (SNI)'),'custom');await user.type(screen.getByLabelText('Custom SNI'),'other.test');await user.click(screen.getByLabelText('Connect to specific IP'));
+ await waitFor(()=>expect(api.PreviewTLS).toHaveBeenLastCalledWith(expect.objectContaining({host:'service.test',enableIPOverride:false,ipOverride:'192.0.2.5',serverName:'other.test',verifyName:''})));
+ expect(api.FetchTLS).not.toHaveBeenCalled();await user.click(screen.getByRole('button',{name:'Fetch certificates'}));await screen.findByText('Name: mismatch');expect(api.FetchTLS).toHaveBeenCalledWith(expect.objectContaining({enableIPOverride:false,verifyName:'',serverName:'other.test'}));expect(screen.getByText('Trust not checked')).toBeTruthy();
+});
+test('capture opens the correct leaf in Chains with the original verification name',async()=>{
+ const user=userEvent.setup(),navigate=vi.fn(),onState=vi.fn();render(<TLSPane state={state} hidden={false} onState={onState} onNavigate={navigate}/>);await fetch(user);await user.click(screen.getByRole('button',{name:'Build chain'}));await waitFor(()=>expect(navigate).toHaveBeenCalledWith('Chains',{source:'server',index:0},'service.test','leaf'));expect(onState).toHaveBeenCalledWith(captured.state);
+});
+test('saving honours Rename and never sends an overwrite flag',async()=>{
+ const user=userEvent.setup();render(<TLSPane state={state} hidden={false} onState={vi.fn()} onNavigate={vi.fn()}/>);await fetch(user);await user.clear(screen.getByLabelText('Snapshot name'));await user.type(screen.getByLabelText('Snapshot name'),'my-capture');await user.click(screen.getByRole('button',{name:'Save snapshot'}));await screen.findByText('Change the snapshot name, then save again.');expect(api.SaveTLS).toHaveBeenCalledWith('capture','my-capture');expect((screen.getByLabelText('Snapshot name') as HTMLInputElement).value).toBe('my-capture');
+});
+test('cancellation is available during the connection and a partial capture remains visible',async()=>{
+ let finish!:(v:TLSResult)=>void;api.FetchTLS=vi.fn(()=>new Promise<TLSResult>(r=>finish=r));const user=userEvent.setup();render(<TLSPane state={state} hidden={false} onState={vi.fn()} onNavigate={vi.fn()}/>);await user.type(screen.getByLabelText('Host'),'service.test');await waitFor(()=>expect(screen.getByRole('button',{name:'Fetch certificates'}).hasAttribute('disabled')).toBe(false));await user.click(screen.getByRole('button',{name:'Fetch certificates'}));await user.click(screen.getByRole('button',{name:'Cancel connection'}));expect(api.CancelNetwork).toHaveBeenCalledOnce();finish({...captured,view:{...captured.view,status:'partial',handshakeComplete:false,diagnostic:'Handshake interrupted'}});await screen.findByText('Handshake interrupted');expect(screen.getByText('Capture: partial')).toBeTruthy();expect(screen.getByRole('button',{name:'Open certificate'})).toBeTruthy();
+});
+test('disabling network prompts respects the native decision',async()=>{
+ const user=userEvent.setup();render(<TLSPane state={state} hidden={false} onState={vi.fn()} onNavigate={vi.fn()}/>);await user.click(screen.getByLabelText('Ask before network requests'));await waitFor(()=>expect(api.SetNetworkConfirmations).toHaveBeenCalledWith(false));expect((screen.getByLabelText('Ask before network requests') as HTMLInputElement).checked).toBe(true);expect(api.FetchTLS).not.toHaveBeenCalled();
+});

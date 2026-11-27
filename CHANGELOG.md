@@ -1,0 +1,20 @@
+# Changelog
+
+## 0.10.2
+
+- Prepared the first public preview with portable Windows x64 and Apple Silicon macOS builds, license notices and SHA-256 checksums.
+- Moved the bundled helper to the OpenSSL 3.5 LTS series.
+- Updated Go to 1.26.11 and set macOS 12 as the deployment target for the app and native helpers.
+- Made TLS Inspector reject malformed OCSP staple encodings consistently across OpenSSL versions.
+- Added source build instructions and checks for macOS and Windows in GitHub Actions.
+
+## 0.10.1
+
+- Added native Windows confirmations with explicit choices and a safe default.
+- Cleared stale revocation verdicts when a certificate or its issuer was replaced and stopped expired evidence from showing a current revocation alert.
+- Stabilized the proxy CONNECT test.
+
+## 0.10.0 and earlier
+
+- Added the portable Windows build, read-only Windows trust integration and an offline installation checker.
+- Introduced certificate inspection and comparison, editable certificate chains, AIA and revocation checks, CSR generation and decoding, local key and PFX operations, and TLS Inspector.

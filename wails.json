@@ -1,0 +1,10 @@
+{
+ "$schema": "https://wails.io/schemas/config.v2.json",
+ "name": "Certificate Workbench",
+ "outputfilename": "Certificate Workbench",
+ "frontend:install": "pnpm install --frozen-lockfile",
+ "frontend:build": "pnpm build",
+ "frontend:dev:watcher": "pnpm dev",
+ "frontend:dev:serverUrl": "auto",
+ "author": {"name": "Certificate Workbench"}
+}

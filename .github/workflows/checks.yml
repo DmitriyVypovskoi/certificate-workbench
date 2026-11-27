@@ -1,0 +1,78 @@
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.26.11'
+          cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test and build frontend
+        working-directory: frontend
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm build
+      - run: go mod download
+      - name: Build macOS helper and test with the race detector
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          lock=scripts/windows-toolchain.lock.json
+          version=$(jq -er .openssl.version "$lock")
+          url=$(jq -er .openssl.url "$lock")
+          sha=$(jq -er .openssl.sha256 "$lock")
+          archive="$RUNNER_TEMP/openssl.tar.gz"
+          curl --fail --location --retry 3 --output "$archive" "$url"
+          printf '%s  %s\n' "$sha" "$archive" | shasum -a 256 --check -
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          export WORKBENCH_OPENSSL_SOURCE="$RUNNER_TEMP/openssl-$version"
+          export WORKBENCH_OPENSSL_PREFIX="$RUNNER_TEMP/workbench-openssl"
+          sh scripts/build-openssl-macos.sh
+          sh scripts/build-helper-macos.sh
+          sh scripts/build-test-fixtures-macos.sh
+          sh scripts/test-local.sh
+          sh scripts/build-trust-macos.sh
+          sh scripts/package-macos.sh
+      - name: Test Windows code and build the desktop executable
+        if: runner.os == 'Windows'
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          # Native helper integration is covered by the macOS job. The Windows
+          # job runs the Go-only packages and the root dialog contract tests.
+          $packages = go list ./... | Where-Object {
+            $_ -notin 'certificateworkbench', 'certificateworkbench/internal/crypto/openssl', 'certificateworkbench/internal/diagnostics'
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -count=1 @packages
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -count=1 -run '^Test(TaskDialogPackedLayout|WindowsTaskConfirmation)$' .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go build -tags desktop,production,wv2runtime.error -o workbench-ci.exe .
