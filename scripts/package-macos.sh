@@ -22,8 +22,8 @@ cat > "$task_app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleDisplayName</key><string>Certificate Workbench</string>
 <key>CFBundleExecutable</key><string>Certificate Workbench</string>
 <key>CFBundleIdentifier</key><string>local.certificate-workbench.desktop</string>
-<key>CFBundleVersion</key><string>0.10.2</string>
-<key>CFBundleShortVersionString</key><string>0.10.2</string>
+<key>CFBundleVersion</key><string>0.10.3</string>
+<key>CFBundleShortVersionString</key><string>0.10.3</string>
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSRequiresAquaSystemAppearance</key><false/>

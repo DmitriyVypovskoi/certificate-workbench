@@ -3,32 +3,90 @@ package workspace
 import (
 	"errors"
 	"fmt"
-	"golang.org/x/sys/windows"
 	"os"
+	"runtime"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
-var reopenFile = windows.NewLazySystemDLL("kernel32.dll").NewProc("ReOpenFile")
+// The FILE_ID_INFO structure uses a 128-bit identifier even on volumes where
+// the identifier is shorter. A name alone cannot identify a re-opened object.
+type windowsFileID struct {
+	volume uint64
+	file   [16]byte
+}
 
-// Set a protected DACL on the already opened object, never a path re-resolution.
-// Only the current user and LocalSystem receive access; administrators can still
-// use OS ownership privileges. Failure prevents writing key material.
+func fileID(handle windows.Handle) (windowsFileID, error) {
+	var id windowsFileID
+	err := windows.GetFileInformationByHandleEx(handle, windows.FileIdInfo, (*byte)(unsafe.Pointer(&id)), uint32(unsafe.Sizeof(id)))
+	return id, err
+}
+
+// Go's os.Root opens objects with NtCreateFile. Use the documented Win32 path
+// API to request WRITE_DAC on a second handle. Check the volume and file ID
+// while both are open, so a path swap cannot redirect the permission change.
+func openForDACL(f *os.File, dir bool) (windows.Handle, error) {
+	defer runtime.KeepAlive(f)
+	original := windows.Handle(f.Fd())
+	id, err := fileID(original)
+	if err != nil {
+		return 0, fmt.Errorf("read workspace object identity: %w", err)
+	}
+	const volumeNameGUID = 1
+	name := make([]uint16, 32768)
+	size, err := windows.GetFinalPathNameByHandle(original, &name[0], uint32(len(name)), volumeNameGUID)
+	if err != nil {
+		return 0, fmt.Errorf("resolve workspace object on its volume: %w", err)
+	}
+	if size == 0 || size >= uint32(len(name)) {
+		return 0, errors.New("cannot resolve a bounded workspace path")
+	}
+
+	flags := uint32(windows.FILE_FLAG_OPEN_REPARSE_POINT)
+	if dir {
+		flags |= windows.FILE_FLAG_BACKUP_SEMANTICS
+	}
+	h, err := windows.CreateFile(&name[0], windows.READ_CONTROL|windows.WRITE_DAC|windows.FILE_READ_ATTRIBUTES,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, flags, 0)
+	if err != nil {
+		return 0, fmt.Errorf("open workspace object to set secure permissions: %w", err)
+	}
+	info := windows.ByHandleFileInformation{}
+	if err := windows.GetFileInformationByHandle(h, &info); err != nil {
+		windows.CloseHandle(h)
+		return 0, err
+	}
+	if info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 ||
+		(info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0) != dir {
+		windows.CloseHandle(h)
+		return 0, errors.New("workspace object changed type")
+	}
+	openedID, err := fileID(h)
+	if err != nil {
+		windows.CloseHandle(h)
+		return 0, fmt.Errorf("verify reopened workspace object identity: %w", err)
+	}
+	if openedID != id {
+		windows.CloseHandle(h)
+		return 0, ErrChanged
+	}
+	return h, nil
+}
+
+// Only the current user and LocalSystem receive access. Failure prevents
+// writing key material.
 func restrict(f *os.File, dir bool) error {
 	user, e := windows.GetCurrentProcessToken().GetTokenUser()
 	if e != nil {
 		return e
 	}
-	flags := uintptr(0)
-	inherit := ""
-	if dir {
-		flags = windows.FILE_FLAG_BACKUP_SEMANTICS
-		inherit = "OICI"
+	h, e := openForDACL(f, dir)
+	if e != nil {
+		return e
 	}
-	h, _, callErr := reopenFile.Call(f.Fd(), windows.READ_CONTROL|windows.WRITE_DAC, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, flags)
-	if windows.Handle(h) == windows.InvalidHandle {
-		return fmt.Errorf("cannot secure workspace object: %w", callErr)
-	}
-	defer windows.CloseHandle(windows.Handle(h))
-	existing, e := windows.GetSecurityInfo(windows.Handle(h), windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	defer windows.CloseHandle(h)
+	existing, e := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
 	if e != nil {
 		return e
 	}
@@ -39,6 +97,10 @@ func restrict(f *os.File, dir bool) error {
 	if !owner.Equals(user.User.Sid) {
 		return errors.New("private workspace area must be owned by the current user")
 	}
+	inherit := ""
+	if dir {
+		inherit = "OICI"
+	}
 	sd, e := windows.SecurityDescriptorFromString("D:P(A;" + inherit + ";FA;;;" + user.User.Sid.String() + ")(A;" + inherit + ";FA;;;SY)")
 	if e != nil {
 		return e
@@ -47,5 +109,5 @@ func restrict(f *os.File, dir bool) error {
 	if e != nil {
 		return e
 	}
-	return windows.SetSecurityInfo(windows.Handle(h), windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, acl, nil)
+	return windows.SetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, acl, nil)
 }

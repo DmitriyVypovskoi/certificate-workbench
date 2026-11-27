@@ -15,7 +15,7 @@ func TestSaveAndReopen(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer s.Close()
+	defer func() { s.Close() }()
 	if _, e := Open(dir); e == nil {
 		t.Fatal("second writer got lock")
 	}

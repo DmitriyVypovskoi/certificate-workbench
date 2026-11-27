@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.3
+
+- Updated Windows workspace file and directory handling for protected NTFS permissions. The volume and file ID are checked before any permissions change.
+- Fixed a leaked test handle after reopening a workspace and added native Windows checks for the resulting permissions.
+- Limited the Windows CI suite to tests that can run without the bundled OpenSSL executable, and separated tests, vet and the desktop build into separate checks. The macOS suite still runs the full OpenSSL integration tests.
+
 ## 0.10.2
 
 - Prepared the first public preview with portable Windows x64 and Apple Silicon macOS builds, license notices and SHA-256 checksums.

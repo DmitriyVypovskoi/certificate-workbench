@@ -1,8 +1,8 @@
 #include <winver.h>
 1 24 "app.manifest"
 1 VERSIONINFO
- FILEVERSION 0,10,2,0
- PRODUCTVERSION 0,10,2,0
+ FILEVERSION 0,10,3,0
+ PRODUCTVERSION 0,10,3,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0
  FILEOS VOS_NT_WINDOWS32
@@ -14,9 +14,9 @@ BEGIN
   BLOCK "040904b0"
   BEGIN
    VALUE "FileDescription", "Certificate Workbench\0"
-   VALUE "FileVersion", "0.10.2\0"
+   VALUE "FileVersion", "0.10.3\0"
    VALUE "ProductName", "Certificate Workbench\0"
-   VALUE "ProductVersion", "0.10.2\0"
+   VALUE "ProductVersion", "0.10.3\0"
    VALUE "OriginalFilename", "Certificate Workbench.exe\0"
   END
  END

@@ -58,21 +58,28 @@ jobs:
           sh scripts/test-local.sh
           sh scripts/build-trust-macos.sh
           sh scripts/package-macos.sh
-      - name: Test Windows code and build the desktop executable
+      - name: Run native Windows tests
         if: runner.os == 'Windows'
         env:
           CGO_ENABLED: '0'
         run: |
-          # Native helper integration is covered by the macOS job. The Windows
-          # job runs the Go-only packages and the root dialog contract tests.
+          # The macOS job runs the OpenSSL integration suite. Run the Windows
+          # tests that do not need a bundled helper, including NTFS permissions.
           $packages = go list ./... | Where-Object {
             $_ -notin 'certificateworkbench', 'certificateworkbench/internal/crypto/openssl', 'certificateworkbench/internal/diagnostics'
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go test -count=1 @packages
+          go test -count=1 -skip '^TestEncryptedPKCS8RoundTrip$' @packages
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test -count=1 -run '^Test(TaskDialogPackedLayout|WindowsTaskConfirmation)$' .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go vet ./...
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go build -tags desktop,production,wv2runtime.error -o workbench-ci.exe .
+      - name: Vet Windows code
+        if: runner.os == 'Windows'
+        env:
+          CGO_ENABLED: '0'
+        run: go vet ./...
+      - name: Build the Windows desktop executable
+        if: runner.os == 'Windows'
+        env:
+          CGO_ENABLED: '0'
+        run: go build -tags desktop,production,wv2runtime.error -o workbench-ci.exe .
